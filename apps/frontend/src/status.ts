@@ -11,6 +11,10 @@ export type Service = {
   latencyMs: number | null;
   error: string | null;
   checkedAt: string | null;
+  history: {
+    since: string | null;
+    days: { date: string; checks: number; failed: number }[];
+  };
 };
 
 export type Category = {

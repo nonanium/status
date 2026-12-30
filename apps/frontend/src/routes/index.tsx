@@ -1,429 +1,495 @@
+import { History, historyDates } from "../components/History";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  AlertTriangle,
-  Check,
-  ChevronRight,
-  Clock3,
+  CalendarClock,
+  ChevronDown,
+  ChevronLeft,
+  CircleHelp,
   ExternalLink,
-  RefreshCw,
-  ShieldAlert,
-  WifiOff,
+  LoaderCircle,
+  Unplug,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
-import type { Category, Incident, Service, ServiceStatus } from "../status";
-import { useStatus } from "../use-status";
-import { formatTime } from "../utils";
 import {
-  Button,
-  CardContent,
-  CardHeader,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
+  Button,
+  Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   cn,
 } from "@nonanium/ui";
 
+import type { Category, Incident, Service, ServiceStatus } from "../status";
+import { useStatus } from "../use-status";
+import { formatTime } from "../utils";
+
 export const Route = createFileRoute("/")({ component: Home });
 
-function Home() {
-  const { snapshot, connected } = useStatus();
-  const [showPastIncidents, setShowPastIncidents] = useState(false);
-  const services =
-    snapshot?.categories.flatMap((category) => category.services) ?? [];
-  const failures = services.filter(
-    (service) => service.status !== "online" && service.status !== "unknown",
-  );
-  const activeIncidents =
-    snapshot?.incidents.filter((incident) => !incident.resolvedAt) ?? [];
-  const pastIncidents =
-    snapshot?.incidents
-      .filter((incident) => incident.resolvedAt)
-      .toReversed()
-      .slice(0, 5) ?? [];
-  const pending = services.some((service) => service.status === "unknown");
-  const ready = snapshot !== null && !pending;
-  const healthy =
-    connected && ready && failures.length === 0 && activeIncidents.length === 0;
-
-  return (
-    <main className="flex flex-col gap-10 py-10">
-      <div className="w-full flex gap-3 justify-center items-center">
-        <div>
-          {!connected && snapshot ? (
-            <WifiOff className="size-7" />
-          ) : healthy ? (
-            <Check className="size-7" />
-          ) : ready ? (
-            <AlertTriangle className="size-7" />
-          ) : (
-            <RefreshCw className="size-7" />
-          )}
-        </div>
-        <div className="flex flex-col justify-start">
-          <p className="text-lg">
-            {!connected && snapshot
-              ? "Live updates disconnected"
-              : healthy
-                ? "We're up and running"
-                : ready
-                  ? `${failures.length + activeIncidents.length} active disruption${failures.length + activeIncidents.length === 1 ? "" : "s"}`
-                  : "Loading data..."}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {!connected && snapshot
-              ? "Displayed data may be outdated. Reconnecting..."
-              : !healthy && ready
-                ? "More details below."
-                : snapshot
-                  ? ""
-                  : "Connecting..."}
-          </p>
-        </div>
-      </div>
-
-      {activeIncidents.length > 0 && (
-        <div className="grid w-full grid-cols-1 justify-center gap-6 sm:grid-cols-[repeat(auto-fit,24rem)]">
-          {activeIncidents.map((incident) => (
-            <IncidentCard key={incident.id} incident={incident} />
-          ))}
-        </div>
-      )}
-
-      <div className="w-full flex flex-col lg:flex-row! gap-15 items-center justify-center">
-        {snapshot?.categories.map((category) => (
-          <div
-            key={category.id}
-            className="pt-4 text-sm flex flex-col gap-4 overflow-hidden rounded-xl border border-[#C5CED6] bg-[#EDF1F4] dark:border-[#242D38] dark:bg-[#242D38]"
-          >
-            <CardHeader className="flex gap-3 items-center">
-              <img src={category.logo} alt={category.name} className="size-8" />
-
-              <p className="text-lg font-medium">{category.name}</p>
-            </CardHeader>
-            <CardContent className="px-0! flex flex-col gap-2 bg-[#E2E7EB] dark:bg-[#1D262F]">
-              {category.id === "tensamin" ? (
-                <TensaminServices category={category} />
-              ) : (
-                category.services.map((service, index) => (
-                  <ServiceRow
-                    key={service.id}
-                    index={index}
-                    max={category.services.length}
-                    service={service}
-                  />
-                ))
-              )}
-            </CardContent>
-          </div>
-        ))}
-      </div>
-
-      <section
-        aria-labelledby="maintenance-heading"
-        className="mx-auto flex max-w-2xl flex-col gap-2 rounded-xl border px-5 py-4 text-sm border-[#C5CED6] bg-[#EDF1F4] dark:border-[#242D38] dark:bg-[#242D38]"
-      >
-        <h2 id="maintenance-heading" className="font-medium text-lg">
-          Weekly maintenance
-        </h2>
-        <p>
-          Every Sunday, 18:00 to Monday 00:00, Europe/Berlin. This is 16:00 to
-          22:00 UTC in summer and 17:00 to 23:00 UTC in winter.
-        </p>
-        <p className="text-muted-foreground">
-          Services may be temporarily unavailable while we perform updates and
-          restart systems.
-        </p>
-      </section>
-
-      {pastIncidents.length > 0 && (
-        <section className="pt-10 w-full flex flex-col items-center">
-          <Button
-            type="button"
-            variant="ghost"
-            aria-expanded={showPastIncidents}
-            aria-controls="past-incidents"
-            onClick={() => setShowPastIncidents((visible) => !visible)}
-          >
-            <ChevronRight
-              className={cn(
-                "size-4 transition-transform",
-                showPastIncidents && "rotate-90",
-              )}
-            />
-            Show Past Incidents
-          </Button>
-          {showPastIncidents && (
-            <div
-              id="past-incidents"
-              className="mt-4 grid w-full grid-cols-1 justify-center gap-6 sm:grid-cols-[repeat(auto-fit,24rem)]"
-            >
-              {pastIncidents.map((incident) => (
-                <IncidentCard key={incident.id} incident={incident} />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-    </main>
-  );
-}
-
-function TensaminServices({ category }: { category: Category }) {
-  const regularServices = category.services.filter(
-    (service) =>
-      !/^tensamin-(dev|stable|canary)-/.test(service.id) &&
-      !["tensamin-app", "tensamin-dev", "tensamin-omega"].includes(service.id),
-  );
-  return (
-    <>
-      {regularServices.map((service, index) => (
-        <ServiceRow
-          key={service.id}
-          service={service}
-          index={index}
-          max={regularServices.length}
-        />
-      ))}
-      <Tabs defaultValue="stable" className="border bg-card p-1">
-        <TabsList aria-label="Tensamin channel" className="w-full">
-          {["dev", "stable", "canary"].map((channel) => (
-            <TabsTrigger key={channel} value={channel}>
-              {channel.charAt(0).toUpperCase() + channel.slice(1)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {["dev", "stable", "canary"].map((channel) => (
-          <TabsContent key={channel} value={channel}>
-            <ChannelServices category={category} channel={channel} />
-          </TabsContent>
-        ))}
-      </Tabs>
-    </>
-  );
-}
-
-function ChannelServices({
-  category,
-  channel,
-}: {
-  category: Category;
-  channel: string;
-}) {
-  const channelServices = category.services.filter((service) =>
-    service.id.startsWith(`tensamin-${channel}-`),
-  );
-  const omikrons = channelServices.filter((service) =>
-    service.id.startsWith(`tensamin-${channel}-omikron-`),
-  );
-  const visibleServices = ["app", "omega"].flatMap((kind) =>
-    channelServices.filter(
-      (service) => service.id === `tensamin-${channel}-${kind}`,
-    ),
-  );
-  const online = omikrons.filter(
-    (service) => service.status === "online",
-  ).length;
-
-  return (
-    <>
-      {visibleServices.map((service, index) => (
-        <ServiceRow
-          key={service.id}
-          service={service}
-          index={index}
-          max={visibleServices.length}
-        />
-      ))}
-      {channelServices.length === 0 && (
-        <p className="px-4 py-3 text-muted-foreground">
-          No checks configured for this channel.
-        </p>
-      )}
-      <details
-        key={channel}
-        className="border-t border-[#C5CED6] dark:border-[#242D38]"
-      >
-        <summary className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 [&::-webkit-details-marker]:hidden">
-          <span className="flex items-center gap-2">
-            <ChevronRight className="size-4" />
-            Omikrons
-          </span>
-          <span
-            className={cn(
-              "text-xs",
-              online === omikrons.length && omikrons.length > 0
-                ? "text-emerald-500"
-                : "text-muted-foreground",
-            )}
-          >
-            {online}/{omikrons.length} online
-          </span>
-        </summary>
-        {omikrons.map((service, index) => (
-          <ServiceRow
-            key={service.id}
-            service={service}
-            index={index}
-            max={omikrons.length}
-          />
-        ))}
-        {omikrons.length === 0 && (
-          <p className="px-4 pb-3 text-muted-foreground">
-            No Omikrons configured.
-          </p>
-        )}
-      </details>
-    </>
-  );
-}
-
-function IncidentCard({ incident }: { incident: Incident }) {
-  const messageRef = useRef<HTMLParagraphElement>(null);
-  const [truncated, setTruncated] = useState(false);
-
-  useEffect(() => {
-    const message = messageRef.current;
-    if (!message) return;
-
-    const update = () =>
-      setTruncated(message.scrollHeight > message.clientHeight + 1);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(message);
-    return () => observer.disconnect();
-  }, [incident.message]);
-
-  const severity =
-    incident.severity.charAt(0).toUpperCase() + incident.severity.slice(1);
-
-  return (
-    <article className="flex h-52 w-96 max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-hidden rounded-xl border border-[#C5CED6] bg-[#EDF1F4] pt-4 text-sm dark:border-[#242D38] dark:bg-[#242D38]">
-      <CardHeader className="flex items-center gap-3">
-        <p className="line-clamp-2 text-lg font-medium [overflow-wrap:anywhere]">
-          {incident.title}
-        </p>
-      </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 bg-[#E2E7EB] px-0! dark:bg-[#1D262F]">
-        <p
-          ref={messageRef}
-          className="line-clamp-3 whitespace-pre-wrap px-4 pt-2 leading-5 [overflow-wrap:anywhere]"
-        >
-          {incident.message}
-        </p>
-        {truncated && (
-          <Dialog>
-            <DialogTrigger
-              render={
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto self-start px-4 py-0"
-                >
-                  Read more
-                </Button>
-              }
-            />
-            <DialogContent className="sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>{incident.title}</DialogTitle>
-                <DialogDescription>
-                  {severity} incident{" "}
-                  {incident.resolvedAt ? "resolved" : "started"}{" "}
-                  {formatTime(incident.resolvedAt ?? incident.createdAt)}
-                </DialogDescription>
-              </DialogHeader>
-              <p className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
-                {incident.message}
-              </p>
-            </DialogContent>
-          </Dialog>
-        )}
-        <div className="mt-auto flex gap-3 border-t border-[#C5CED6] px-4 py-2 dark:border-[#242D38]">
-          <p>{severity}</p>
-          <p>
-            {incident.resolvedAt ? "Resolved" : "Started"}{" "}
-            {formatTime(incident.resolvedAt ?? incident.createdAt)}
-          </p>
-        </div>
-      </CardContent>
-    </article>
-  );
-}
-
-const statusDetails: Record<
-  ServiceStatus,
-  { label: string; icon: typeof Check; color: string }
-> = {
-  online: { label: "Operational", icon: Check, color: "text-emerald-500" },
-  unknown: { label: "Pending", icon: Clock3, color: "text-muted-foreground" },
-  offline: { label: "Offline", icon: WifiOff, color: "text-red-500" },
-  timed_out: { label: "Timed out", icon: Clock3, color: "text-red-500" },
-  http_error: {
-    label: "HTTP error",
-    icon: AlertTriangle,
-    color: "text-red-500",
-  },
-  http3_error: {
-    label: "HTTP/3 error",
-    icon: ShieldAlert,
-    color: "text-red-500",
-  },
+const channels = ["Stable", "Canary", "Dev"];
+const compactHistory = "(width < 52rem)";
+const labels: Record<ServiceStatus, string> = {
+  online: "Online",
+  unknown: "Pending",
+  offline: "Offline",
+  timed_out: "Timed out",
+  http_error: "HTTP error",
+  http3_error: "HTTP/3 error",
 };
 
-function ServiceRow({
-  service,
-  index,
-  max,
-}: {
-  service: Service;
-  index: number;
-  max: number;
-}) {
-  const details = statusDetails[service.status];
-  const Icon = details.icon;
+function Home() {
+  const { snapshot, connected, error } = useStatus();
+  const active =
+    snapshot?.incidents.filter((incident) => !incident.resolvedAt) ?? [];
+  const past =
+    snapshot?.incidents
+      .filter((incident) => incident.resolvedAt)
+      .toReversed() ?? [];
+
+  const today = snapshot?.generatedAt.slice(0, 10);
+  const dates = useMemo(() => (today ? historyDates(today) : []), [today]);
+  const [compact, setCompact] = useState(
+    () => window.matchMedia(compactHistory).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(compactHistory);
+    const update = () => setCompact(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const recentDates = useMemo(() => dates.slice(-30), [dates]);
+  const categories = snapshot?.categories.filter(
+    (category) => category.services.length,
+  );
+
   return (
-    <div
+    <>
+      <HelpMenu />
+      <main className="overview flex flex-col gap-6 [overflow-wrap:anywhere]">
+        {!connected && (
+          <div className={cn("connection", !error && "connecting")}>
+            {error ? <Unplug /> : <LoaderCircle className="animate-spin" />}
+            {snapshot
+              ? `Connection lost. Showing checks from ${formatTime(snapshot.generatedAt)}. Reconnecting…`
+              : error
+                ? "Can’t load checks. Reconnecting…"
+                : "Connecting…"}
+          </div>
+        )}
+        {active.map((incident) => (
+          <IncidentNote key={incident.id} incident={incident} />
+        ))}
+        {categories?.length === 0 && <p>No services configured</p>}
+        {categories?.map((category) => (
+          <ServiceGroup
+            key={category.id}
+            category={category}
+            compact={compact}
+            dates={dates}
+            recentDates={recentDates}
+          />
+        ))}
+        <section className="flex items-start gap-3 text-sm leading-6 text-muted-foreground">
+          <CalendarClock className="mt-0.5 size-5 shrink-0" />
+          <p>
+            <span className="mr-3 block font-medium text-foreground sm:inline!">
+              Weekly maintenance
+            </span>
+            Sundays, 18:00 to midnight (Berlin)
+          </p>
+        </section>
+        {past.length > 0 && (
+          <details className="group">
+            <summary className="flex w-fit cursor-pointer list-none items-center gap-2 font-medium [&::-webkit-details-marker]:hidden">
+              Past incidents
+              <ChevronDown className="size-4 group-open:rotate-180" />
+            </summary>
+            {past.map((incident) => (
+              <IncidentNote key={incident.id} incident={incident} />
+            ))}
+          </details>
+        )}
+      </main>
+    </>
+  );
+}
+
+function HelpMenu() {
+  const link =
+    "block rounded-md px-1 py-3 text-base hover:bg-muted sm:px-3! sm:py-2! sm:text-sm!";
+  return (
+    <Popover>
+      <PopoverTrigger className="absolute top-8 right-12 flex h-8 cursor-pointer items-center gap-1.5 px-2 text-sm text-muted-foreground hover:text-foreground sm:top-16! sm:right-16!">
+        <span className="hidden sm:inline!">Help &amp; legal</span>
+        <ChevronDown className="hidden size-4 sm:block!" />
+        <CircleHelp className="size-4 sm:hidden!" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="sm:w-52! sm:p-1.5!">
+        <nav>
+          <a className={link} href="mailto:contact@nonanium.net">
+            Contact
+          </a>
+          <a className={link} href="mailto:security@nonanium.net">
+            Report a security issue
+          </a>
+          <a
+            className={link}
+            href="https://legal.nonanium.net/nonanium/privacy-policy"
+          >
+            Privacy policy
+          </a>
+        </nav>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const byId = new Intl.Collator(undefined, { numeric: true });
+
+type Group = {
+  channel: string;
+  services: Service[];
+};
+
+function groupChecks(category: Category) {
+  const general: Service[] = [];
+  const branches = channels.map((channel) => ({
+    channel,
+    groups: new Map<string, Group>(),
+  }));
+
+  for (const service of category.services) {
+    const match =
+      category.id === "tensamin" &&
+      /^tensamin-(stable|canary|dev)-(.+?)(?:-\d+)?$/.exec(service.id);
+    if (!match) {
+      general.push(service);
+      continue;
+    }
+    const [, channel, type] = match;
+    const branch = branches.find((b) => b.channel.toLowerCase() === channel)!;
+
+    if (!branch.groups.has(type))
+      branch.groups.set(type, { channel: branch.channel, services: [] });
+    branch.groups.get(type)!.services.push(service);
+  }
+  for (const { groups } of branches) {
+    for (const group of groups.values())
+      group.services.sort((a, b) => byId.compare(a.id, b.id));
+  }
+  return {
+    general,
+    branches: branches.filter((b) => b.groups.size),
+  };
+}
+
+function failed(service: Service) {
+  return service.status !== "online" && service.status !== "unknown";
+}
+
+function stateOf(services: Service[], connected: boolean) {
+  if (!connected) return "stale";
+  if (services.some(failed)) return "failed";
+  return services.some((s) => s.status === "unknown") ? "unknown" : "online";
+}
+
+function statusLabel({ status, statusCode }: Service) {
+  return status === "http_error" && statusCode
+    ? `HTTP ${statusCode}`
+    : labels[status];
+}
+
+function groupName(group: Group) {
+  return group.services[0].name.replace(/\s+#?\d+$/, "");
+}
+
+function ServiceGroup({
+  category,
+  compact,
+  dates,
+  recentDates,
+}: {
+  category: Category;
+  compact: boolean;
+  dates: string[];
+  recentDates: string[];
+}) {
+  const { general, branches } = groupChecks(category);
+  const [selected, setSelected] = useState<string>();
+  const [browsing, setBrowsing] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showing, setShowing] = useState(false);
+  const group = selected
+    ? branches
+        .flatMap((b) => [...b.groups.values()])
+        .find((g) => g.services.some((s) => s.id === selected))
+    : undefined;
+  const service = selected && category.services.find((s) => s.id === selected);
+  const multiple = group && group.services.length > 1;
+  const context = group ? `${category.name} ${group.channel}` : category.name;
+  function open(id: string) {
+    setQuery("");
+    setBrowsing(true);
+    setSelected(id);
+    setShowing(true);
+  }
+  return (
+    <section>
+      <h2 className="mb-2 font-display text-2xl leading-8 font-medium">
+        {category.name}
+      </h2>
+      <Dialog
+        open={showing}
+        onOpenChange={setShowing}
+        onOpenChangeComplete={(value) => {
+          if (!value) setSelected(undefined);
+        }}
+      >
+        {general.map((service) => (
+          <ServiceCheck
+            key={service.id}
+            services={[service]}
+            dates={compact ? recentDates : dates}
+            open={open}
+          />
+        ))}
+        {branches.map(({ channel, groups }) => (
+          <section className="channel" key={channel}>
+            <h3>{channel}</h3>
+            {[...groups.entries()]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([type, group]) => (
+                <ServiceCheck
+                  key={type}
+                  services={group.services}
+                  name={groupName(group)}
+                  dates={compact ? recentDates : dates}
+                  open={open}
+                />
+              ))}
+          </section>
+        ))}
+        {service && (
+          <DialogContent className="details sm:max-w-md! [overflow-wrap:anywhere]">
+            {multiple && browsing ? (
+              <Instances
+                dates={recentDates}
+                group={group}
+                context={context}
+                query={query}
+                setQuery={setQuery}
+                select={(id) => {
+                  setSelected(id);
+                  setBrowsing(false);
+                }}
+              />
+            ) : (
+              <ServiceDetail
+                dates={dates}
+                service={service}
+                context={context}
+                back={multiple && (() => setBrowsing(true))}
+              />
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
+    </section>
+  );
+}
+
+function ServiceCheck({
+  services,
+  name,
+  open,
+  dates,
+}: {
+  services: Service[];
+  name?: string;
+  open: (id: string) => void;
+  dates: string[];
+}) {
+  const { connected } = useStatus();
+  const first = services[0];
+  const multiple = services.length > 1;
+  const down = services.filter(failed);
+  return (
+    <div className={`service ${stateOf(services, connected)}`}>
+      <button className="check" onClick={() => open(first.id)}>
+        <span className="name">
+          {multiple ? name : first.name}
+          {multiple && connected && down.length > 0 && (
+            <small>
+              {down
+                .slice(0, 3)
+                .map((s) => {
+                  const number = /-(\d+)$/.exec(s.id)?.[1];
+                  return number ? `#${number}` : s.name;
+                })
+                .join(" ")}
+              {down.length > 3 && ` +${down.length - 3}`}
+            </small>
+          )}
+        </span>
+      </button>
+      <History dates={dates} services={services} />
+    </div>
+  );
+}
+
+function Instances({
+  dates,
+  group,
+  context,
+  query,
+  setQuery,
+  select,
+}: {
+  dates: string[];
+  group: Group;
+  context: string;
+  query: string;
+  setQuery: (query: string) => void;
+  select: (id: string) => void;
+}) {
+  const { connected } = useStatus();
+  const [limit, setLimit] = useState(20);
+  const term = query.trim().toLowerCase().replace(/^#/, "");
+
+  const matches = group.services.filter(
+    (s) => s.name.toLowerCase().includes(term) || s.id.includes(term),
+  );
+  const sorted = matches.sort((a, b) => Number(failed(b)) - Number(failed(a)));
+  const down = group.services.filter(failed).length;
+  const pending = group.services.filter((s) => s.status === "unknown").length;
+  return (
+    <>
+      <DialogHeader className={stateOf(group.services, connected)}>
+        <DialogTitle>
+          <span className="name">{groupName(group)}</span>
+        </DialogTitle>
+        <DialogDescription className="flex flex-wrap gap-x-3">
+          <span>{context}</span>
+          <span>
+            {!connected && "Last known: "}
+            {down > 0
+              ? `${down} of ${group.services.length} down`
+              : pending > 0
+                ? `${pending} of ${group.services.length} pending`
+                : `${group.services.length} online`}
+          </span>
+        </DialogDescription>
+      </DialogHeader>
+      <Input
+        type="search"
+        placeholder="Find by name or number"
+        value={query}
+        className="h-11!"
+        onChange={(event) => {
+          setLimit(20);
+          setQuery(event.target.value);
+        }}
+      />
+      <div
+        key={term}
+        className="instances h-[min(45dvh,23rem)] overflow-y-auto"
+      >
+        {sorted.slice(0, limit).map((s) => (
+          <ServiceCheck key={s.id} dates={dates} services={[s]} open={select} />
+        ))}
+        {sorted.length > limit && (
+          <Button variant="ghost" onClick={() => setLimit(limit + 20)}>
+            Show more
+          </Button>
+        )}
+        {!matches.length && (
+          <p className="col-span-full py-4 text-center text-muted-foreground">
+            No matching instances
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ServiceDetail({
+  dates,
+  service,
+  context,
+  back,
+}: {
+  dates: string[];
+  service: Service;
+  context: string;
+  back?: false | (() => void);
+}) {
+  const { connected } = useStatus();
+  const { error, latencyMs, status, url } = service;
+  const label = statusLabel(service);
+  return (
+    <>
+      <DialogHeader className={stateOf([service], connected)}>
+        <DialogTitle className="flex items-center gap-1">
+          {back && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-my-2 -ml-2"
+              onClick={back}
+            >
+              <ChevronLeft />
+            </Button>
+          )}
+          <span className="name">{service.name}</span>
+        </DialogTitle>
+        <DialogDescription className="flex flex-wrap gap-x-3">
+          <span>{context}</span>
+          <span>
+            {!connected && "Last known: "}
+            {label}
+          </span>
+          {status === "online" && latencyMs != null && (
+            <span>{latencyMs} ms</span>
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      <History services={[service]} dates={dates} full />
+      {error &&
+        error !== label &&
+        error !== `error sending request for url (${url})` && <p>{error}</p>}
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className="flex w-fit items-center gap-2 text-muted-foreground hover:text-foreground"
+      >
+        {new URL(url).host}
+        <ExternalLink className="size-3.5 shrink-0" />
+      </a>
+    </>
+  );
+}
+
+function IncidentNote({ incident }: { incident: Incident }) {
+  return (
+    <article
       className={cn(
-        "px-4 flex items-center justify-between py-2 min-w-80 md:min-w-130",
-        index < max - 1
-          ? "border-border border-b border-[#C5CED6] dark:border-[#242D38]"
-          : "",
+        "border-l-2 pl-4",
+        incident.resolvedAt ? "mt-6" : "active-incident",
       )}
     >
-      <div className="min-w-0">
-        <a
-          href={service.url}
-          target="_blank"
-          rel="noreferrer"
-          className="group flex items-center gap-1.5 font-medium hover:underline"
-        >
-          <span className="truncate">{service.name}</span>
-          <ExternalLink className="size-3 opacity-0 transition-opacity group-hover:opacity-60" />
-        </a>
-        <p className="mt-1 truncate text-xs max-w-40 md:max-w-80 text-muted-foreground">
-          {service.error ??
-            (service.latencyMs !== null
-              ? `${service.latencyMs} ms${service.checkHttp3 ? " (HTTP/3 verified)" : ""}`
-              : new URL(service.url).hostname)}
-        </p>
-      </div>
-      <div
-        className={`flex items-center gap-2 text-xs font-medium ${details.color}`}
-      >
-        <Icon className="size-4" />
-        {details.label}
-        {service.statusCode && service.status === "http_error"
-          ? ` ${service.statusCode}`
-          : ""}
-      </div>
-    </div>
+      <h2 className="text-lg font-semibold">{incident.title}</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        <span className="capitalize">{incident.severity}</span> incident{" "}
+        {incident.resolvedAt ? "resolved" : "started"}{" "}
+        {formatTime(incident.resolvedAt ?? incident.createdAt)}
+      </p>
+      <p className="mt-2 max-w-prose whitespace-pre-wrap">{incident.message}</p>
+    </article>
   );
 }

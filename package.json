@@ -13,10 +13,10 @@
     "fmt:check": "prettier --check . && cargo fmt --manifest-path apps/backend/Cargo.toml --check"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
-    "concurrently": "^10.0.6",
-    "oxlint": "^1.87.0",
-    "prettier": "^3.9.9",
-    "typescript": "^7.0.2"
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "oxlint": "^1.100.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
   }
 }

@@ -41,6 +41,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
           setError(null);
           attempts = 0;
         } catch {
+          setConnected(false);
           setError(new Error("Invalid status update. Reconnecting..."));
           socket.close();
         }
