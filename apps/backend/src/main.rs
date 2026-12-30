@@ -1,5 +1,6 @@
 mod admin;
 mod config;
+mod history;
 mod incidents;
 mod model;
 mod monitor;
@@ -13,12 +14,18 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::Utc;
 use config::Config;
+use history::HistoryStore;
 use incidents::IncidentStore;
 use model::{Category, Service, ServiceStatus, Snapshot};
 use tokio::sync::{Mutex, RwLock, watch};
 
+struct Checks {
+    categories: Vec<Category>,
+    history: HistoryStore,
+}
+
 pub struct AppState {
-    categories: Arc<RwLock<Vec<Category>>>,
+    checks: RwLock<Checks>,
     incidents: IncidentStore,
     updates: watch::Sender<Arc<Snapshot>>,
     publishing: Mutex<()>,
@@ -26,11 +33,8 @@ pub struct AppState {
 
 impl AppState {
     async fn snapshot(&self) -> Snapshot {
-        Snapshot {
-            categories: self.categories.read().await.clone(),
-            incidents: self.incidents.list().await,
-            generated_at: Utc::now(),
-        }
+        let incidents = self.incidents.list().await;
+        snapshot(&*self.checks.read().await, incidents)
     }
 
     async fn publish(&self) {
@@ -55,28 +59,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let state_dir = PathBuf::from(&config.state_dir);
     tokio::fs::create_dir_all(&state_dir).await?;
 
-    let categories = Arc::new(RwLock::new(load_categories(&config)?));
+    let checks = Checks {
+        categories: load_categories(&config)?,
+        history: HistoryStore::load(state_dir.join("history.json")).await?,
+    };
     let incidents = IncidentStore::load(state_dir.join("incidents.json")).await?;
-    let initial = Arc::new(Snapshot {
-        categories: categories.read().await.clone(),
-        incidents: incidents.list().await,
-        generated_at: Utc::now(),
-    });
-    let (updates, _) = watch::channel(initial);
+    let (updates, _) = watch::channel(Arc::new(snapshot(&checks, incidents.list().await)));
     let state = Arc::new(AppState {
-        categories: Arc::clone(&categories),
+        checks: RwLock::new(checks),
         incidents,
         updates,
         publishing: Mutex::new(()),
     });
 
-    let monitor_config = Arc::clone(&config);
-    let monitor_state = Arc::clone(&state);
-    let publish: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-        let state = Arc::clone(&monitor_state);
-        tokio::spawn(async move { state.publish().await });
-    });
-    tokio::spawn(monitor::run(monitor_config, categories, publish));
+    tokio::spawn(monitor::run(Arc::clone(&config), Arc::clone(&state)));
 
     let admin_address = (config.admin_address, config.admin_port).into();
     let admin = admin::serve(
@@ -91,6 +87,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     );
     tokio::try_join!(admin, public)?;
     Ok(())
+}
+
+fn snapshot(checks: &Checks, incidents: Vec<model::Incident>) -> Snapshot {
+    let generated_at = Utc::now();
+    let mut categories = checks.categories.clone();
+    for service in categories
+        .iter_mut()
+        .flat_map(|category| &mut category.services)
+    {
+        service.history = checks.history.view(&service.id, generated_at.date_naive());
+    }
+    Snapshot {
+        categories,
+        incidents,
+        generated_at,
+    }
 }
 
 fn load_categories(config: &Config) -> Result<Vec<Category>, std::io::Error> {
@@ -115,6 +127,7 @@ fn load_categories(config: &Config) -> Result<Vec<Category>, std::io::Error> {
                         latency_ms: None,
                         error: None,
                         checked_at: None,
+                        history: model::History::default(),
                     })
                     .collect(),
             })

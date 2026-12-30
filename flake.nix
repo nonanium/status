@@ -59,7 +59,7 @@
             src = source;
             pnpm = pkgs.pnpm;
             fetcherVersion = 4;
-            hash = "sha256-Up0Kiv+W0BwsLWLX34pbzRFxQtQ1GZAlQYYenmVHauY=";
+            hash = "sha256-UJCsGvDRW77r3QwLtdVTRFNcgTobljielFGjvjGuVyg=";
           };
           frontend = pkgs.stdenvNoCC.mkDerivation {
             pname = "methanium-status-frontend";
@@ -87,6 +87,8 @@
             src = source;
             cargoRoot = "apps/backend";
             buildAndTestSubdir = "apps/backend";
+            nativeBuildInputs = [ pkgs.pkg-config ];
+            buildInputs = [ pkgs.aws-lc ];
             cargoLock = {
               lockFile = ./apps/backend/Cargo.lock;
             };

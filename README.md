@@ -43,7 +43,9 @@ check_http3 = true
 
 HTTP 200 through 399 is operational. DNS, connection, and TLS failures are reported as offline; timeouts, HTTP error responses, and HTTP/3 failures have distinct labels. Every non-operational service state uses red on the public page.
 
-Tensamin checks use IDs `tensamin-<channel>-omega`, `tensamin-<channel>-app`, and `tensamin-<channel>-omikron-<id>`, where the channel is `dev`, `stable`, or `canary`. Add more Omikron entries to the configuration to include them in the expandable group and its online count. Unknown checks do not count as online. Checks report endpoint availability, not a complete messaging or call test.
+Tensamin checks use IDs `tensamin-<channel>-<type>[-<n>]`, where the channel is `dev`, `stable`, or `canary` and `n` is an optional instance number. Checks with the same channel and type share a row; open the row to browse its instances. Checks report endpoint availability, not a complete messaging or call test.
+
+Uptime history is kept per service ID and UTC day in `history.json` in the state directory. The page shows the last 90 days (30 on phones and in the instance list); older failures stay in the file. Renaming a service ID starts a new history. Days on which the monitor did not run are shown as having no data.
 
 Weekly maintenance is Sunday 18:00 through Monday 00:00 in `Europe/Berlin`. UTC is 16:00 through 22:00 during CEST and 17:00 through 23:00 during CET.
 

@@ -4,7 +4,7 @@ packages:
 nodeLinker: hoisted
 
 overrides:
-  "@nonanium/ui": "https://github.com/nonanium/ui/releases/download/0.2.5/nonanium-ui.tgz"
+  "@nonanium/ui": "https://github.com/nonanium/ui/releases/download/0.6.18/nonanium-ui.tgz"
 
 allowBuilds:
   esbuild: true

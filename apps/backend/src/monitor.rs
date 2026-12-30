@@ -2,18 +2,21 @@ use std::{process::Stdio, sync::Arc, time::Duration};
 
 use chrono::Utc;
 use reqwest::redirect::Policy;
-use tokio::{process::Command, sync::RwLock, time::Instant};
+use tokio::{
+    process::Command,
+    time::{Instant, MissedTickBehavior, interval_at},
+};
 
 use crate::{
+    AppState,
     config::Config,
     model::{Service, ServiceStatus},
 };
 
-pub async fn run(
-    config: Arc<Config>,
-    categories: Arc<RwLock<Vec<crate::model::Category>>>,
-    publish: Arc<dyn Fn() + Send + Sync>,
-) {
+const MAX_CONCURRENT_CHECKS: usize = 64;
+const PUBLISH_INTERVAL: Duration = Duration::from_secs(2);
+
+pub async fn run(config: Arc<Config>, state: Arc<AppState>) {
     let client = reqwest::Client::builder()
         .redirect(Policy::limited(10))
         .timeout(Duration::from_secs(config.timeout_seconds))
@@ -21,13 +24,15 @@ pub async fn run(
         .build()
         .expect("HTTP client configuration is valid");
     let mut interval = tokio::time::interval(Duration::from_secs(config.check_interval_seconds));
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
+    let mut dirty = false;
     loop {
         interval.tick().await;
         let jobs = {
-            let categories = categories.read().await;
-            categories
+            let state = state.checks.read().await;
+            state
+                .categories
                 .iter()
                 .enumerate()
                 .flat_map(|(category_index, category)| {
@@ -41,35 +46,61 @@ pub async fn run(
                 })
                 .collect::<Vec<_>>()
         };
-
+        let mut jobs = jobs.into_iter();
         let mut checks = tokio::task::JoinSet::new();
-        for (category_index, service_index, service) in jobs {
-            let client = client.clone();
-            let config = Arc::clone(&config);
-            checks.spawn(async move {
-                (
-                    category_index,
-                    service_index,
-                    check_service(&client, &config, service).await,
-                )
-            });
-        }
-        while let Some(result) = checks.join_next().await {
-            match result {
-                Ok((category_index, service_index, service)) => {
-                    categories.write().await[category_index].services[service_index] = service;
+        let mut updates = interval_at(Instant::now() + PUBLISH_INTERVAL, PUBLISH_INTERVAL);
+        updates.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            while checks.len() < MAX_CONCURRENT_CHECKS {
+                let Some((category_index, service_index, service)) = jobs.next() else {
+                    break;
+                };
+                let client = client.clone();
+                let config = Arc::clone(&config);
+                checks.spawn(async move {
+                    (
+                        category_index,
+                        service_index,
+                        check_service(&client, &config, service).await,
+                    )
+                });
+            }
+            tokio::select! {
+                biased;
+                _ = updates.tick(), if !checks.is_empty() => {
+                    flush(&state, &mut dirty).await;
                 }
-                Err(error) => tracing::error!(%error, "service check task failed"),
+                result = checks.join_next() => match result {
+                    Some(Ok((category_index, service_index, mut service))) => {
+                        let mut state = state.checks.write().await;
+                        let checked_at = Utc::now();
+                        service.checked_at = Some(checked_at);
+                        state.history.record(&service.id, checked_at.date_naive(), service.status);
+                        state.categories[category_index].services[service_index] = service;
+                        dirty = true;
+                    }
+                    Some(Err(error)) => tracing::error!(%error, "service check task failed"),
+                    None => break,
+                },
             }
         }
-        publish();
+        flush(&state, &mut dirty).await;
     }
+}
+
+async fn flush(state: &AppState, dirty: &mut bool) {
+    if *dirty {
+        match state.checks.read().await.history.persist().await {
+            Ok(()) => *dirty = false,
+            Err(error) => tracing::error!(%error, "failed to persist uptime history"),
+        }
+    }
+    state.publish().await;
 }
 
 async fn check_service(client: &reqwest::Client, config: &Config, mut service: Service) -> Service {
     let started = Instant::now();
     let result = client.get(&service.url).send().await;
-    service.checked_at = Some(Utc::now());
     service.latency_ms = Some(started.elapsed().as_millis() as u64);
     service.error = None;
     service.status_code = None;

@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -19,7 +19,7 @@ pub struct Category {
     pub services: Vec<Service>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Service {
     pub id: String,
@@ -31,6 +31,35 @@ pub struct Service {
     pub latency_ms: Option<u64>,
     pub error: Option<String>,
     pub checked_at: Option<DateTime<Utc>>,
+    pub history: History,
+}
+
+#[derive(Clone, Debug, PartialEq, Default, Serialize)]
+pub struct History {
+    pub since: Option<NaiveDate>,
+    // Only days with failures or without any checks.
+    pub days: Vec<Day>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct Day {
+    pub date: NaiveDate,
+    pub checks: u32,
+    pub failed: u32,
+}
+
+impl Day {
+    pub fn empty(date: NaiveDate) -> Self {
+        Self {
+            date,
+            checks: 0,
+            failed: 0,
+        }
+    }
+
+    pub fn is_clean(&self) -> bool {
+        self.checks > 0 && self.failed == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]

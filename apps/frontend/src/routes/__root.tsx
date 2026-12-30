@@ -1,26 +1,26 @@
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 
-import { Header } from "../components/layout/Header";
-
-const EmptyPage = () => (
-  <main className="min-h-[calc(100vh-3rem)] bg-background text-2xl w-full h-full items-center justify-center flex font-medium">
-    404 Page Not Found
-  </main>
-);
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export const Route = createRootRoute({
   component: () => (
     <div className="min-h-screen bg-background text-foreground">
-      <Header />
-      <Outlet />
-      <a
-        href="https://legal.nonanium.net/nonanium/privacy-policy"
-        target="_blank"
-        className="hover:underline fixed bottom-0 left-0 p-3"
-      >
-        Privacy Policy
-      </a>
+      <div className="relative mx-auto max-w-224 px-5 pt-8 pb-12 sm:px-8! sm:pt-16!">
+        <ThemeToggle className="absolute top-8 right-3 sm:top-16! sm:right-6!" />
+        <Outlet />
+      </div>
     </div>
   ),
-  notFoundComponent: EmptyPage,
+  notFoundComponent: () => (
+    <main className="py-6">
+      <h1 className="font-display text-[1.75rem] leading-9 font-medium sm:text-[2rem] sm:leading-10">
+        Page not found
+      </h1>
+      <p className="mt-4">
+        <a href="/" className="text-primary underline underline-offset-4">
+          Go to the status page
+        </a>
+      </p>
+    </main>
+  ),
 });

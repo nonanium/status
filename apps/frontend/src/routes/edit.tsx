@@ -17,7 +17,7 @@ import {
   cn,
 } from "@nonanium/ui";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { Check, Loader2, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { Check, Loader2, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import type { Incident, Severity } from "../status";
@@ -134,27 +134,23 @@ function IncidentEditor() {
     .toReversed();
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 py-10 sm:px-6">
-      <header className="flex items-center gap-3">
-        <ShieldAlert className="size-7" />
-        <h1 className="text-xl font-medium">Incident management</h1>
-      </header>
+    <main className="flex flex-col gap-10">
+      <h1 className="pr-10 font-display text-[1.75rem] leading-9 font-medium sm:text-[2rem] sm:leading-10">
+        Incident management
+      </h1>
 
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+          className="rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300"
         >
           {error}
         </div>
       )}
 
-      <div className="grid items-start gap-8 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <form
-          onSubmit={create}
-          className="rounded-xl border border-[#C5CED6] bg-[#EDF1F4] p-4 dark:border-[#242D38] dark:bg-[#242D38]"
-        >
-          <h2 className="font-medium">Create incident</h2>
+      <div className="grid items-start gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-16!">
+        <form onSubmit={create} className="min-w-0">
+          <h2 className="text-lg font-semibold">Create incident</h2>
 
           <Label className="mt-5 block text-sm" htmlFor="title">
             Title
@@ -176,7 +172,7 @@ function IncidentEditor() {
             name="message"
             maxLength={2000}
             rows={6}
-            className="py-2"
+            className="mt-2 py-2"
           />
 
           <Label className="mt-4 block text-sm" htmlFor="severity">
@@ -207,7 +203,7 @@ function IncidentEditor() {
 
         <section aria-labelledby="active-incidents">
           <div className="mb-4 flex items-baseline gap-2">
-            <h2 id="active-incidents" className="font-medium">
+            <h2 id="active-incidents" className="text-lg font-semibold">
               Active incidents
             </h2>
             <span className="text-sm text-muted-foreground">
@@ -223,14 +219,14 @@ function IncidentEditor() {
               </div>
             )}
             {!loading && active.length === 0 && (
-              <div className="rounded-xl border border-dashed border-[#C5CED6] px-4 py-10 text-center text-sm text-muted-foreground dark:border-[#445161]">
+              <div className="text-sm text-muted-foreground">
                 No active incidents
               </div>
             )}
             {active.map((incident) => (
               <article
                 key={incident.id}
-                className="rounded-xl border border-[#C5CED6] bg-[#EDF1F4] dark:border-[#242D38] dark:bg-[#242D38]"
+                className="rounded-md border border-border bg-card"
               >
                 <div className="p-4">
                   <div className="flex items-start justify-between gap-4">
@@ -256,7 +252,7 @@ function IncidentEditor() {
                     className="mt-3"
                   />
                 </div>
-                <div className="flex gap-2 border-t border-[#C5CED6] px-4 py-2 text-xs text-muted-foreground dark:border-[#445161]">
+                <div className="flex gap-2 border-t border-border px-4 py-2 text-xs text-muted-foreground">
                   <span className="capitalize">{incident.severity}</span>
                   <span>Started {formatTime(incident.createdAt)}</span>
                 </div>
@@ -276,7 +272,7 @@ function IncidentEditor() {
               {resolved.length}
             </span>
           </div>
-          <div className="divide-y divide-[#C5CED6] border-y border-[#C5CED6] dark:divide-[#445161] dark:border-[#445161]">
+          <div className="divide-y divide-border border-y border-border">
             {resolved.map((incident) => (
               <div
                 key={incident.id}

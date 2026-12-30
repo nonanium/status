@@ -108,12 +108,13 @@ fn changes(previous: &Snapshot, next: &Snapshot) -> Value {
         .iter()
         .zip(&next.categories)
         .flat_map(|(old, new)| old.services.iter().zip(&new.services))
-        .filter_map(|(old, new)| {
+        .filter(|(old, new)| old != new)
+        .map(|(old, new)| {
             let old = serde_json::to_value(old).expect("service is serializable");
             let mut patch = serde_json::to_value(new).expect("service is serializable");
             let fields = patch.as_object_mut().expect("service is an object");
             fields.retain(|key, value| key == "id" || old.get(key) != Some(value));
-            (fields.len() > 1).then_some(patch)
+            patch
         })
         .collect();
     let incidents: Vec<_> = next
