@@ -1,5 +1,4 @@
-apps/frontend/dist/
-apps/frontend/src/routeTree.gen.ts
-apps/backend/target/
+dist/
 node_modules/
-result
+pnpm-lock.yaml
+status.json

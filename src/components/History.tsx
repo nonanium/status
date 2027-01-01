@@ -19,7 +19,6 @@ function summarize(services: Service[], dates: string[]) {
     checks: 0,
   }));
   for (const { history } of services) {
-    if (!history.since) continue;
     let index = 0;
     for (const day of days) {
       if (day.date < history.since) continue;

@@ -92,10 +92,10 @@
 .dark .online .name::before {
   background: #5adcb1;
 }
-:is(.stale, .unknown) {
+.stale {
   color: var(--uncertain);
 }
-:is(.stale, .unknown) .name::before {
+.stale .name::before {
   background: none;
   border: 2px solid currentColor;
 }

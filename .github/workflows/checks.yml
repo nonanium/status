@@ -1,0 +1,69 @@
+name: Checks
+
+on:
+  schedule:
+    # Every 5 minutes, off the full hour when GitHub delays schedules the most.
+    - cron: "3-59/5 * * * *"
+  push:
+    branches: [main]
+    paths: [status.yaml, scripts/check.js, .github/workflows/checks.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: checks
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      # The runner's own curl has no HTTP/3 support.
+      - name: Install curl with HTTP/3
+        env:
+          VERSION: 8.24.0
+          SHA256: baedef270fcafd7aa5cbf45a53848ac50d8ad26478a205bc1eb5c0c79155b7a6
+        run: |
+          directory="$(mktemp -d)"
+          curl -fsSL --retry 3 -o "$directory/curl.tar.xz" \
+            "https://github.com/stunnel/static-curl/releases/download/$VERSION/curl-linux-x86_64-musl-$VERSION.tar.xz"
+          echo "$SHA256  $directory/curl.tar.xz" | sha256sum --check
+          tar -xJf "$directory/curl.tar.xz" -C "$directory" curl
+          echo "$directory" >> "$GITHUB_PATH"
+
+      - name: Load previous results
+        id: previous
+        run: |
+          branch="$(git ls-remote origin refs/heads/data)"
+          commit=""
+          if [ -n "$branch" ]; then
+            git fetch --depth 1 origin refs/heads/data
+            commit="$(git rev-parse --verify FETCH_HEAD)"
+            git show "$commit:status.json" > "$RUNNER_TEMP/status.json"
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Check services
+        run: node scripts/check.js status.yaml "$RUNNER_TEMP/status.json"
+
+      # The data branch only ever holds one commit, so the repository stays small.
+      - name: Publish results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_COMMIT: ${{ steps.previous.outputs.commit }}
+        run: |
+          gh auth setup-git
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          blob="$(git hash-object -w "$RUNNER_TEMP/status.json")"
+          tree="$(printf '100644 blob %s\tstatus.json\n' "$blob" | git mktree)"
+          commit="$(git commit-tree "$tree" -m "Update status")"
+          git push --force-with-lease="refs/heads/data:$PREVIOUS_COMMIT" origin "$commit:refs/heads/data"

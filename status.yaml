@@ -1,0 +1,75 @@
+# Edit this file on GitHub and commit to main. Checks run again right away.
+#
+# id:    keeps the uptime history, so a new id starts a new history
+# http3: also requires the URL to answer over HTTP/3
+categories:
+  - id: methanium
+    name: Nonanium
+    services:
+      - id: methanium-homepage
+        name: Homepage
+        url: https://nonanium.net
+      - id: methanium-ui
+        name: Nonanium UI
+        url: https://ui.nonanium.net
+      - id: methanium-git
+        name: Git
+        url: https://github.com/nonanium
+      - id: methanium-legal
+        name: Legal Page
+        url: https://legal.nonanium.net
+
+  # tensamin-<stable|canary|dev>-<type>[-<number>] groups checks by channel and type.
+  - id: tensamin
+    name: Tensamin
+    services:
+      - id: tensamin-homepage
+        name: Homepage
+        url: https://tensamin.net
+      - id: tensamin-docs
+        name: Docs
+        url: https://docs.tensamin.net
+
+      - id: tensamin-stable-app
+        name: Web App
+        url: https://app.tensamin.net
+      - id: tensamin-stable-omega
+        name: Omega
+        url: https://omega.stable.tensamin.net/.well-known/tensamin
+        http3: true
+      - id: tensamin-stable-omikron-1
+        name: Omikron 1
+        url: https://omikron.stable.tensamin.net
+        http3: true
+
+      - id: tensamin-canary-app
+        name: Web App
+        url: https://app.canary.tensamin.net
+      - id: tensamin-canary-omega
+        name: Omega
+        url: https://omega.canary.tensamin.net/.well-known/tensamin
+        http3: true
+      - id: tensamin-canary-omikron-1
+        name: Omikron 1
+        url: https://omikron.canary.tensamin.net
+        http3: true
+
+      - id: tensamin-dev-app
+        name: Web App
+        url: https://app.dev.tensamin.net
+      - id: tensamin-dev-omega
+        name: Omega
+        url: https://omega.dev.tensamin.net/.well-known/tensamin
+        http3: true
+      - id: tensamin-dev-omikron-1
+        name: Omikron 1
+        url: https://omikron.dev.tensamin.net
+        http3: true
+
+# Replace [] with entries like this. Add "resolved" once it is over.
+#  - title: Homepage unavailable
+#    message: We are investigating.
+#    severity: major # minor, major or critical
+#    started: 2027-01-01T18:00+01:00
+#    resolved: 2027-01-01T19:30+01:00
+incidents: []

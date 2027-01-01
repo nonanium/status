@@ -1,6 +1,4 @@
-import { History, historyDates } from "../components/History";
 import { useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
 import {
   CalendarClock,
   ChevronDown,
@@ -24,25 +22,35 @@ import {
   cn,
 } from "@nonanium/ui";
 
-import type { Category, Incident, Service, ServiceStatus } from "../status";
-import { useStatus } from "../use-status";
-import { formatTime } from "../utils";
-
-export const Route = createFileRoute("/")({ component: Home });
+import { History, historyDates } from "./components/History";
+import { ThemeToggle } from "./components/ThemeToggle";
+import type { Category, Incident, Service, ServiceStatus } from "./status";
+import { useStatus } from "./use-status";
+import { formatTime } from "./utils";
 
 const channels = ["Stable", "Canary", "Dev"];
 const compactHistory = "(width < 52rem)";
 const labels: Record<ServiceStatus, string> = {
   online: "Online",
-  unknown: "Pending",
   offline: "Offline",
   timed_out: "Timed out",
   http_error: "HTTP error",
   http3_error: "HTTP/3 error",
 };
 
+export function App() {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="relative mx-auto max-w-224 px-5 pt-8 pb-12 sm:px-8! sm:pt-16!">
+        <ThemeToggle className="absolute top-8 right-3 sm:top-16! sm:right-6!" />
+        <Home />
+      </div>
+    </div>
+  );
+}
+
 function Home() {
-  const { snapshot, connected, error } = useStatus();
+  const { snapshot, current, failed } = useStatus();
   const active =
     snapshot?.incidents.filter((incident) => !incident.resolvedAt) ?? [];
   const past =
@@ -71,18 +79,27 @@ function Home() {
     <>
       <HelpMenu />
       <main className="overview flex flex-col gap-6 [overflow-wrap:anywhere]">
-        {!connected && (
-          <div className={cn("connection", !error && "connecting")}>
-            {error ? <Unplug /> : <LoaderCircle className="animate-spin" />}
+        {!current && (
+          <div
+            className={cn("connection", !snapshot && !failed && "connecting")}
+          >
+            {snapshot || failed ? (
+              <Unplug />
+            ) : (
+              <LoaderCircle className="animate-spin" />
+            )}
             {snapshot
-              ? `Connection lost. Showing checks from ${formatTime(snapshot.generatedAt)}. Reconnecting…`
-              : error
-                ? "Can’t load checks. Reconnecting…"
-                : "Connecting…"}
+              ? `New checks are delayed. Showing checks from ${formatTime(snapshot.generatedAt)}.`
+              : failed
+                ? "Can’t load checks. Retrying…"
+                : "Loading…"}
           </div>
         )}
         {active.map((incident) => (
-          <IncidentNote key={incident.id} incident={incident} />
+          <IncidentNote
+            key={incident.createdAt + incident.title}
+            incident={incident}
+          />
         ))}
         {categories?.length === 0 && <p>No services configured</p>}
         {categories?.map((category) => (
@@ -110,7 +127,10 @@ function Home() {
               <ChevronDown className="size-4 group-open:rotate-180" />
             </summary>
             {past.map((incident) => (
-              <IncidentNote key={incident.id} incident={incident} />
+              <IncidentNote
+                key={incident.createdAt + incident.title}
+                incident={incident}
+              />
             ))}
           </details>
         )}
@@ -189,13 +209,12 @@ function groupChecks(category: Category) {
 }
 
 function failed(service: Service) {
-  return service.status !== "online" && service.status !== "unknown";
+  return service.status !== "online";
 }
 
-function stateOf(services: Service[], connected: boolean) {
-  if (!connected) return "stale";
-  if (services.some(failed)) return "failed";
-  return services.some((s) => s.status === "unknown") ? "unknown" : "online";
+function stateOf(services: Service[], current: boolean) {
+  if (!current) return "stale";
+  return services.some(failed) ? "failed" : "online";
 }
 
 function statusLabel({ status, statusCode }: Service) {
@@ -314,16 +333,16 @@ function ServiceCheck({
   open: (id: string) => void;
   dates: string[];
 }) {
-  const { connected } = useStatus();
+  const { current } = useStatus();
   const first = services[0];
   const multiple = services.length > 1;
   const down = services.filter(failed);
   return (
-    <div className={`service ${stateOf(services, connected)}`}>
+    <div className={`service ${stateOf(services, current)}`}>
       <button className="check" onClick={() => open(first.id)}>
         <span className="name">
           {multiple ? name : first.name}
-          {multiple && connected && down.length > 0 && (
+          {multiple && current && down.length > 0 && (
             <small>
               {down
                 .slice(0, 3)
@@ -357,7 +376,7 @@ function Instances({
   setQuery: (query: string) => void;
   select: (id: string) => void;
 }) {
-  const { connected } = useStatus();
+  const { current } = useStatus();
   const [limit, setLimit] = useState(20);
   const term = query.trim().toLowerCase().replace(/^#/, "");
 
@@ -366,22 +385,19 @@ function Instances({
   );
   const sorted = matches.sort((a, b) => Number(failed(b)) - Number(failed(a)));
   const down = group.services.filter(failed).length;
-  const pending = group.services.filter((s) => s.status === "unknown").length;
   return (
     <>
-      <DialogHeader className={stateOf(group.services, connected)}>
+      <DialogHeader className={stateOf(group.services, current)}>
         <DialogTitle>
           <span className="name">{groupName(group)}</span>
         </DialogTitle>
         <DialogDescription className="flex flex-wrap gap-x-3">
           <span>{context}</span>
           <span>
-            {!connected && "Last known: "}
+            {!current && "Last known: "}
             {down > 0
               ? `${down} of ${group.services.length} down`
-              : pending > 0
-                ? `${pending} of ${group.services.length} pending`
-                : `${group.services.length} online`}
+              : `${group.services.length} online`}
           </span>
         </DialogDescription>
       </DialogHeader>
@@ -428,12 +444,12 @@ function ServiceDetail({
   context: string;
   back?: false | (() => void);
 }) {
-  const { connected } = useStatus();
+  const { current } = useStatus();
   const { error, latencyMs, status, url } = service;
   const label = statusLabel(service);
   return (
     <>
-      <DialogHeader className={stateOf([service], connected)}>
+      <DialogHeader className={stateOf([service], current)}>
         <DialogTitle className="flex items-center gap-1">
           {back && (
             <Button
@@ -450,18 +466,14 @@ function ServiceDetail({
         <DialogDescription className="flex flex-wrap gap-x-3">
           <span>{context}</span>
           <span>
-            {!connected && "Last known: "}
+            {!current && "Last known: "}
             {label}
           </span>
-          {status === "online" && latencyMs != null && (
-            <span>{latencyMs} ms</span>
-          )}
+          {status === "online" && <span>{latencyMs} ms</span>}
         </DialogDescription>
       </DialogHeader>
       <History services={[service]} dates={dates} full />
-      {error &&
-        error !== label &&
-        error !== `error sending request for url (${url})` && <p>{error}</p>}
+      {error && error !== label && <p>{error}</p>}
       <a
         href={url}
         target="_blank"

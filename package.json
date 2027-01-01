@@ -3,20 +3,30 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently --kill-others --success first --names frontend,backend --prefix-colors cyan,magenta \"pnpm --filter @methanium/status-frontend dev\" \"pnpm dev:backend\"",
-    "dev:backend": "cargo run --manifest-path apps/backend/Cargo.toml -- config.example.toml",
-    "build": "pnpm --filter @methanium/status-frontend build",
-    "check": "tsc -p tsconfig.json && cargo check --manifest-path apps/backend/Cargo.toml",
-    "lint": "oxlint apps/frontend/src && cargo clippy --manifest-path apps/backend/Cargo.toml -- -D warnings",
-    "test": "cargo test --manifest-path apps/backend/Cargo.toml",
-    "fmt": "prettier --write . && cargo fmt --manifest-path apps/backend/Cargo.toml",
-    "fmt:check": "prettier --check . && cargo fmt --manifest-path apps/backend/Cargo.toml --check"
+    "dev": "vite",
+    "checks": "node scripts/check.js status.yaml status.json",
+    "build": "vite build",
+    "check": "tsc -p tsconfig.json",
+    "lint": "oxlint src scripts",
+    "fmt": "prettier --write .",
+    "fmt:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@nonanium/ui": "https://github.com/nonanium/ui/releases/download/0.6.18/nonanium-ui.tgz",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
-    "concurrently": "^10.1.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "oxlint": "^1.100.0",
     "prettier": "^3.10.3",
-    "typescript": "^7.1.2"
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
