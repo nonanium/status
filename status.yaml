@@ -12,9 +12,6 @@ categories:
       - id: methanium-ui
         name: Nonanium UI
         url: https://ui.nonanium.net
-      - id: methanium-git
-        name: Git
-        url: https://github.com/nonanium
       - id: methanium-legal
         name: Legal Page
         url: https://legal.nonanium.net
